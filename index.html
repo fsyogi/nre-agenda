@@ -266,6 +266,7 @@ function telaAuth(modo) {
   const form = root.querySelector("#f-auth");
   const msg = root.querySelector("#msg");
   const btn = root.querySelector("#enviar");
+  try { if (sessionStorage.getItem("nre_saiu_inativo")) { sessionStorage.removeItem("nre_saiu_inativo"); aviso(msg, "ok", "Você saiu automaticamente após 15 minutos sem uso. Entre novamente."); } } catch (_) {}
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -629,12 +630,63 @@ async function iniciarAcesso(u) {
   telaApp("inicio");
 }
 
+// Saída automática: encerra a sessão após 15 minutos sem uso (vale entre abas e ao reabrir o navegador)
+const OCIOSO_MS = 15 * 60 * 1000;
+let vigia = null;
+function vigiarOciosidade(auth, u) {
+  if (vigia && vigia.uid === u.uid && vigia.ativo()) return vigia.conferir();
+  const chave = "nre_ativ_" + u.uid;
+  let mem = 0, saiu = false, aviso = null;
+  const ler = () => { try { return +localStorage.getItem(chave) || mem; } catch (_) { return mem; } };
+  const gravar = (t) => { mem = t; try { localStorage.setItem(chave, String(t)); } catch (_) {} };
+  // lido a cada conferência: um novo login na mesma página não herda a hora antiga
+  const entrada = () => { const m = (auth.currentUser || u).metadata; return Date.parse((m && m.lastSignInTime) || "") || 0; };
+  const ultima = () => Math.max(ler(), entrada());
+  const tirarAviso = () => { if (aviso) { aviso.remove(); aviso = null; } };
+  const encerrar = () => {
+    if (saiu) return;
+    saiu = true; tirarAviso();
+    try { sessionStorage.setItem("nre_saiu_inativo", "1"); } catch (_) {}
+    signOut(auth);
+  };
+  const conferir = () => {
+    if (saiu || !auth.currentUser) return false;
+    const resta = OCIOSO_MS - (Date.now() - ultima());
+    if (resta <= 0) { encerrar(); return false; }
+    if (resta > 60000) tirarAviso();
+    else if (!aviso) {
+      aviso = document.createElement("div");
+      aviso.setAttribute("role", "alert");
+      aviso.textContent = "Sem uso há algum tempo: o sistema vai sair em 1 minuto. Mova o mouse ou toque na tela para continuar.";
+      aviso.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:99999;background:#9A3B1E;color:#fff;padding:14px 16px;border-radius:10px;font:700 15px Arial,sans-serif;text-align:center";
+      document.body.appendChild(aviso);
+    }
+    return true;
+  };
+  const marcar = () => {
+    // confere antes de marcar: o primeiro toque depois do computador suspenso não renova a sessão vencida
+    if (!conferir()) return;
+    if (Date.now() - ler() > 5000) gravar(Date.now());
+    tirarAviso();
+  };
+  // sessão já aberta antes desta versão: começa a contar agora
+  if (!ler()) gravar(Date.now());
+  vigia = { uid: u.uid, ativo: () => !saiu, conferir };
+  if (!conferir()) return false;
+  gravar(Date.now());
+  ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "scroll"].forEach((e) => window.addEventListener(e, marcar, { capture: true, passive: true }));
+  document.addEventListener("visibilitychange", conferir);
+  setInterval(conferir, 5000);
+  return true;
+}
+
 onAuthStateChanged(auth, (u) => {
   if (criandoConta) return;
   limparListeners();
   usuario = u; perfil = null;
   if (!u) { if (root.querySelector("#f-auth")) return; return telaAuth("entrar"); }
   if (!u.emailVerified) return telaVerificar(false);
+  if (!vigiarOciosidade(auth, u)) return;
   iniciarAcesso(u);
 });
 

@@ -26,7 +26,7 @@ a{color:#0566c0}
 <p class="rod">O arquivo contém dados pessoais. Guarde em local seguro e não compartilhe este endereço. O link vale por 7 dias.</p></main>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const app = initializeApp({
   apiKey: "AIzaSyAelqHRND1PbEkq6F_--tuA1ayqmGB2nC8",
@@ -40,9 +40,60 @@ const c = document.getElementById("c");
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
 const falha = (t, extra) => { c.innerHTML = '<div class="err">' + t + "</div>" + (extra || ""); };
 const id = new URLSearchParams(location.search).get("id") || "";
-onAuthStateChanged(getAuth(app), async (u) => {
+// Saída automática: encerra a sessão após 15 minutos sem uso (vale entre abas e ao reabrir o navegador)
+const OCIOSO_MS = 15 * 60 * 1000;
+let vigia = null;
+function vigiarOciosidade(auth, u) {
+  if (vigia && vigia.uid === u.uid && vigia.ativo()) return vigia.conferir();
+  const chave = "nre_ativ_" + u.uid;
+  let mem = 0, saiu = false, aviso = null;
+  const ler = () => { try { return +localStorage.getItem(chave) || mem; } catch (_) { return mem; } };
+  const gravar = (t) => { mem = t; try { localStorage.setItem(chave, String(t)); } catch (_) {} };
+  // lido a cada conferência: um novo login na mesma página não herda a hora antiga
+  const entrada = () => { const m = (auth.currentUser || u).metadata; return Date.parse((m && m.lastSignInTime) || "") || 0; };
+  const ultima = () => Math.max(ler(), entrada());
+  const tirarAviso = () => { if (aviso) { aviso.remove(); aviso = null; } };
+  const encerrar = () => {
+    if (saiu) return;
+    saiu = true; tirarAviso();
+    try { sessionStorage.setItem("nre_saiu_inativo", "1"); } catch (_) {}
+    signOut(auth);
+  };
+  const conferir = () => {
+    if (saiu || !auth.currentUser) return false;
+    const resta = OCIOSO_MS - (Date.now() - ultima());
+    if (resta <= 0) { encerrar(); return false; }
+    if (resta > 60000) tirarAviso();
+    else if (!aviso) {
+      aviso = document.createElement("div");
+      aviso.setAttribute("role", "alert");
+      aviso.textContent = "Sem uso há algum tempo: o sistema vai sair em 1 minuto. Mova o mouse ou toque na tela para continuar.";
+      aviso.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:99999;background:#9A3B1E;color:#fff;padding:14px 16px;border-radius:10px;font:700 15px Arial,sans-serif;text-align:center";
+      document.body.appendChild(aviso);
+    }
+    return true;
+  };
+  const marcar = () => {
+    // confere antes de marcar: o primeiro toque depois do computador suspenso não renova a sessão vencida
+    if (!conferir()) return;
+    if (Date.now() - ler() > 5000) gravar(Date.now());
+    tirarAviso();
+  };
+  // sessão já aberta antes desta versão: começa a contar agora
+  if (!ler()) gravar(Date.now());
+  vigia = { uid: u.uid, ativo: () => !saiu, conferir };
+  if (!conferir()) return false;
+  gravar(Date.now());
+  ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "scroll"].forEach((e) => window.addEventListener(e, marcar, { capture: true, passive: true }));
+  document.addEventListener("visibilitychange", conferir);
+  setInterval(conferir, 5000);
+  return true;
+}
+const auth = getAuth(app);
+onAuthStateChanged(auth, async (u) => {
   if (!/^[a-f0-9]{48}$/.test(id)) return falha("Endereço inválido.");
   if (!u || !u.emailVerified) return falha("Entre no sistema para baixar o backup.", '<p>Abra o <a href="./">portal do NRE Agenda</a>, entre com sua conta de administrador e depois abra este link de novo.</p>');
+  if (!vigiarOciosidade(auth, u)) return;
   try {
     const d = await getDoc(doc(getFirestore(app), "agenda_backup", id));
     if (!d.exists()) return falha("Backup não encontrado ou com prazo vencido.");
