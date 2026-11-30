@@ -40,8 +40,8 @@ const c = document.getElementById("c");
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
 const falha = (t, extra) => { c.innerHTML = '<div class="err">' + t + "</div>" + (extra || ""); };
 const id = new URLSearchParams(location.search).get("id") || "";
-// Saída automática: encerra a sessão após 15 minutos sem uso (vale entre abas e ao reabrir o navegador)
-const OCIOSO_MS = 15 * 60 * 1000;
+// Saída automática: encerra a sessão após 1 hora sem uso (vale entre abas e ao reabrir o navegador)
+const OCIOSO_MS = 60 * 60 * 1000;
 let vigia = null;
 function vigiarOciosidade(auth, u) {
   if (vigia && vigia.uid === u.uid && vigia.ativo()) return vigia.conferir();

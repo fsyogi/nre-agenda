@@ -266,7 +266,7 @@ function telaAuth(modo) {
   const form = root.querySelector("#f-auth");
   const msg = root.querySelector("#msg");
   const btn = root.querySelector("#enviar");
-  try { if (sessionStorage.getItem("nre_saiu_inativo")) { sessionStorage.removeItem("nre_saiu_inativo"); aviso(msg, "ok", "Você saiu automaticamente após 15 minutos sem uso. Entre novamente."); } } catch (_) {}
+  try { if (sessionStorage.getItem("nre_saiu_inativo")) { sessionStorage.removeItem("nre_saiu_inativo"); aviso(msg, "ok", "Você saiu automaticamente após 1 hora sem uso. Entre novamente."); } } catch (_) {}
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -630,8 +630,8 @@ async function iniciarAcesso(u) {
   telaApp("inicio");
 }
 
-// Saída automática: encerra a sessão após 15 minutos sem uso (vale entre abas e ao reabrir o navegador)
-const OCIOSO_MS = 15 * 60 * 1000;
+// Saída automática: encerra a sessão após 1 hora sem uso (vale entre abas e ao reabrir o navegador)
+const OCIOSO_MS = 60 * 60 * 1000;
 let vigia = null;
 function vigiarOciosidade(auth, u) {
   if (vigia && vigia.uid === u.uid && vigia.ativo()) return vigia.conferir();

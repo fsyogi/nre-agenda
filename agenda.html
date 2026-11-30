@@ -2864,8 +2864,8 @@ window.__fsto = {
 const volta = () => location.replace("./");
 const $g = (id) => document.getElementById(id);
 document.addEventListener("click", (e) => { if (e.target.closest("#logoutb")) { e.preventDefault(); signOut(auth).then(volta); } });
-// Saída automática: encerra a sessão após 15 minutos sem uso (vale entre abas e ao reabrir o navegador)
-const OCIOSO_MS = 15 * 60 * 1000;
+// Saída automática: encerra a sessão após 1 hora sem uso (vale entre abas e ao reabrir o navegador)
+const OCIOSO_MS = 60 * 60 * 1000;
 let vigia = null;
 function vigiarOciosidade(auth, u) {
   if (vigia && vigia.uid === u.uid && vigia.ativo()) return vigia.conferir();
