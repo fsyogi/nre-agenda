@@ -240,16 +240,16 @@ function telaAuth(modo) {
   const entrar = modo === "entrar", criar = modo === "criar", recuperar = modo === "recuperar";
   root.innerHTML = `
   <div class="centro"><div class="caixa">
-    ${marcaHtml("Entre com seu usuário e senha")}
+    ${marcaHtml("Entre com seu e-mail e senha")}
     ${recuperar ? "" : `<div class="abas-login">
       <button type="button" data-modo="entrar" class="${entrar ? "ativa" : ""}">Entrar</button>
       <button type="button" data-modo="criar" class="${criar ? "ativa" : ""}">Criar conta</button></div>`}
     <form id="f-auth" novalidate>
-      ${recuperar ? `<h2>Recuperar senha</h2><p class="suave">Informe seu usuário ou o e-mail da conta. Enviaremos um link para criar uma nova senha.</p>` : ""}
+      ${recuperar ? `<h2>Recuperar senha</h2><p class="suave">Informe o e-mail da conta. Enviaremos um link para criar uma nova senha.</p>` : ""}
       ${criar ? `<div class="campo"><label for="nome">Nome completo</label><input id="nome" autocomplete="name" required></div>` : ""}
       ${criar ? `<div class="campo"><label for="unidade">Unidade</label><select id="unidade" required><option value="">Selecione…</option>${UNIDADES.map((u) => `<option value="${u}">${u}</option>`).join("")}</select></div>` : ""}
-      ${criar ? `<div class="campo"><label for="usuario">Nome de usuário</label><input id="usuario" autocomplete="username" autocapitalize="none" placeholder="ex.: maria.pezente" required><small class="suave">Use letras minúsculas, números, ponto, hífen ou sublinhado (de 3 a 30 caracteres). É com ele que você vai entrar. Se o administrador já definiu um usuário para o seu e-mail, ele será o usado.</small></div>` : ""}
-      <div class="campo"><label for="email">${criar ? "E-mail (liberado pelo administrador)" : "Usuário ou e-mail"}</label><input id="email" ${criar ? 'type="email" autocomplete="email"' : 'type="text" autocomplete="username" autocapitalize="none"'} required></div>
+      ${criar ? `<div class="campo"><label for="usuario">Nome de usuário</label><input id="usuario" autocomplete="username" autocapitalize="none" placeholder="ex.: maria.pezente" required><small class="suave">Use letras minúsculas, números, ponto, hífen ou sublinhado (de 3 a 30 caracteres). Ele identifica você dentro do sistema; para entrar, use o e-mail. Se o administrador já definiu um usuário para o seu e-mail, ele será o usado.</small></div>` : ""}
+      <div class="campo"><label for="email">${criar ? "E-mail (liberado pelo administrador)" : "E-mail"}</label><input id="email" type="email" autocomplete="email" autocapitalize="none" required></div>
       ${recuperar ? "" : `<div class="campo"><label for="senha">Senha</label><input id="senha" type="password" autocomplete="${criar ? "new-password" : "current-password"}" required></div>`}
       ${criar ? `<div class="campo"><label for="senha2">Repita a senha</label><input id="senha2" type="password" autocomplete="new-password" required></div>
         <p class="suave">Só e-mails liberados pelo administrador conseguem acesso ao sistema.</p>` : ""}
@@ -270,19 +270,9 @@ function telaAuth(modo) {
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     let email = form.email.value.trim().toLowerCase();
-    if (criar && !emailValido(email)) return aviso(msg, "erro", "Informe um e-mail válido.");
-    if (!criar && !email) return aviso(msg, "erro", "Informe seu usuário ou e-mail.");
+    if (!emailValido(email)) return aviso(msg, "erro", "Informe um e-mail válido.");
     btn.disabled = true;
     try {
-      // Usuário no lugar do e-mail: descobre o e-mail da conta
-      if (!criar && !email.includes("@")) {
-        const l = await getDoc(doc(db, "logins", email));
-        if (!l.exists()) {
-          if (recuperar) { aviso(msg, "ok", "Se este usuário tiver conta, o link de recuperação foi enviado. Confira também o spam."); btn.disabled = false; return; }
-          btn.disabled = false; return aviso(msg, "erro", "Usuário ou senha incorretos.");
-        }
-        email = l.data().email;
-      }
       if (entrar) {
         if (!form.senha.value) { btn.disabled = false; return aviso(msg, "erro", "Informe a senha."); }
         await signInWithEmailAndPassword(auth, email, form.senha.value);
@@ -295,7 +285,6 @@ function telaAuth(modo) {
         if (!UNIDADES.includes(unidade)) { btn.disabled = false; return aviso(msg, "erro", "Selecione a sua unidade."); }
         const usuarioNome = form.usuario.value.trim().toLowerCase();
         if (!/^[a-z0-9._-]{3,30}$/.test(usuarioNome)) { btn.disabled = false; return aviso(msg, "erro", "Usuário inválido. Use de 3 a 30 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado."); }
-        if ((await getDoc(doc(db, "logins", usuarioNome))).exists()) { btn.disabled = false; return aviso(msg, "erro", "Este nome de usuário já está em uso. Escolha outro."); }
         criandoConta = true;
         const cred = await createUserWithEmailAndPassword(auth, email, form.senha.value);
         try {
@@ -306,6 +295,14 @@ function telaAuth(modo) {
             const def = au.exists() ? String(au.data().usuario || "").toLowerCase() : "";
             if (/^[a-z0-9._-]{3,30}$/.test(def) && !(await getDoc(doc(db, "logins", def))).exists()) usuFinal = def;
           } catch (_) {}
+          // a regra só permite consultar nome livre ou o próprio: recusa significa nome já em uso
+          let livre = false;
+          try { livre = !(await getDoc(doc(db, "logins", usuFinal))).exists(); } catch (e3) { if (e3.code !== "permission-denied") throw e3; }
+          if (!livre) {
+            try { await deleteUser(cred.user); } catch (_) {}
+            criandoConta = false; usuario = null; btn.disabled = false;
+            return aviso(msg, "erro", "Este nome de usuário já está em uso. Escolha outro.");
+          }
           await setDoc(doc(db, "logins", usuFinal), { email, uid: cred.user.uid, unidade });
         } catch (e2) {
           console.error(e2);

@@ -38,6 +38,10 @@ def proximo_dia_util(hoje):
     while d.weekday() >= 5: d += timedelta(days=1)
     return d
 
+def ocultar(t):
+    """Os logs do GitHub Actions sao publicos: nunca imprimir e-mail."""
+    return re.sub(r"[^\s@,;<>\"']+@[^\s@,;<>\"']+", "[e-mail oculto]", str(t))
+
 def primeiro_email(v):
     for x in re.split(r"[;,\s]+", str(v or "")):
         if OK_MAIL.match(x.strip()): return x.strip()
@@ -62,7 +66,7 @@ def lembretes(db, conf, contas, testar):
                "{hora}": str(x.get("time") or ""), "{quando}": quando}
         assunto, msg = assunto_t, texto_t
         for k, v in sub.items(): assunto = assunto.replace(k, v); msg = msg.replace(k, v)
-        if testar: print("TESTE lembrete ->", dest, "|", assunto); env += 1; continue
+        if testar: print("TESTE lembrete: 1 envio simulado"); env += 1; continue
         claim = db.collection("agenda_avisos").document("l_" + re.sub(r"[^A-Za-z0-9_-]", "", d.id) + "_" + iso)
         try: claim.create({"em": nowstr(), "para": dest})
         except Exception: pulo += 1; continue
@@ -71,7 +75,7 @@ def lembretes(db, conf, contas, testar):
         except Exception as e:
             try: claim.delete()
             except Exception: pass
-            falha += 1; print("falha ao enviar lembrete:", str(e)[:140])
+            falha += 1; print("falha ao enviar lembrete:", ocultar(e)[:140])
     print("lembretes para %s: enviados %d, ja enviados antes %d, sem e-mail %d, falhas %d%s" % (br(alvo), env, pulo, sem, falha, ", parou por cota" if parou else ""))
     if not testar and (env or falha or parou):
         log_robo(db, "Envio", "E-mail", "Lembrete automático", "Atendimentos de %s: %d enviados, %d sem e-mail, %d falhas%s" % (br(alvo), env, sem, falha, " | parou para preservar a cota do EmailJS" if parou else ""))
@@ -102,13 +106,13 @@ def relatorio(db, conf, contas, testar):
     linhas += ["", "Por serviço:"] + ["%s: %d" % (k, v) for k, v in sorted(por_sv.items(), key=lambda kv: -kv[1])]
     linhas += ["", "Dados do Sistema de Agendamento de Atendimentos, gerados automaticamente em %s" % nowstr()]
     msg = "\n".join(linhas); assunto = "Relatório mensal de atendimentos · %02d/%d" % (ult.month, ult.year)
-    if testar: print("TESTE relatorio ->", dests, "\n" + msg); return
+    if testar: print("TESTE relatorio:", len(dests), "destinatario(s)"); return
     try: ref.create({"em": nowstr(), "para": ", ".join(dests)})
     except Exception: print("relatorio ja reservado por outra execucao"); return
     ok = 0
     for dest in dests:
         try: enviar(conta, dest, assunto, msg); contar(db); ok += 1
-        except Exception as e: print("falha ao enviar relatorio a", dest, ":", str(e)[:140])
+        except Exception as e: print("falha ao enviar relatorio:", ocultar(e)[:140])
     if not ok:
         try: ref.delete()
         except Exception: pass

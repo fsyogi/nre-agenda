@@ -35,6 +35,10 @@ def ocorrencia(it, agora_dt):
     if d > agora_dt: d -= timedelta(days=1)
     return ms(d)
 
+def ocultar(t):
+    """Os logs do GitHub Actions sao publicos: nunca imprimir e-mail."""
+    return re.sub(r"[^\s@,;<>\"']+@[^\s@,;<>\"']+", "[e-mail oculto]", str(t))
+
 def gerar(db):
     dados = {}
     qt = {}
@@ -173,12 +177,12 @@ def main():
             log_robo(db, "Envio", "E-mail", "Backup automático", "Para: " + dest + " | gerado pelo robô")
             hist += [{"id": bid, "exp": exp}, {"id": claim, "exp": occ + 8 * 86400000}]
             it["ult"] = occ; it["ultEm"] = nowstr() + " (robô)"; it["err"] = ""
-            print("backup enviado para", dest); mudou = True
+            print("backup enviado"); mudou = True
         except Exception as e:
             try: ref_claim.delete()
             except Exception: pass
             it["err"] = nowstr() + " · robô · " + str(e)[:140]; mudou = True
-            print("falha:", e)
+            print("falha:", ocultar(e))
     if mudou:
         atual = db.collection("agenda_cfg").document("backup").get().to_dict() or {}
         por_id = {x.get("id"): x for x in lista}
